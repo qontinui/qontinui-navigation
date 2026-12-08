@@ -34,7 +34,3 @@ jobs:
             400) echo "PYPI_TOKEN LIVE http=400 (authenticated; the empty upload was refused)";;
             *) echo "PYPI_TOKEN UNKNOWN http=$c";;
           esac
-      - name: Canary dry run on today's state (names only)
-        env: { VISIBLE: '${{ toJSON(secrets) }}' }
-        run: |
-          printf '%s' "$VISIBLE" | jq -r 'keys[] | select(. != "github_token")' | sort | sed 's/^/visible: /'
