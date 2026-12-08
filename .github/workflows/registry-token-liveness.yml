@@ -36,4 +36,5 @@ jobs:
           esac
       - name: Canary dry run on today's state (names only)
         env: { VISIBLE: '${{ toJSON(secrets) }}' }
-        run: printf '%s' "$VISIBLE" | jq -r 'keys[] | select(. != "github_token")' | sort | sed 's/^/visible: /'
+        run: |
+          printf '%s' "$VISIBLE" | jq -r 'keys[] | select(. != "github_token")' | sort | sed 's/^/visible: /'
