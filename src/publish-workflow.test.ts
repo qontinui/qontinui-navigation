@@ -39,7 +39,7 @@ function jobs(text: string): Map<string, string> {
   let current: string | null = null;
   let body: string[] = [];
   for (const line of lines) {
-    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    const m = /^ {2}['"]?([A-Za-z0-9_-]+)['"]?:\s*$/.exec(line);
     if (m) {
       if (current) result.set(current, body.join("\n"));
       current = m[1];
@@ -163,18 +163,33 @@ describe("publish.yml contract", () => {
     expect(build).toContain("GITHUB_REF_NAME");
     const guard = build.slice(build.indexOf("Refuse a tag"), build.indexOf("- uses: actions/setup-node"));
     expect(guard.match(/^\s+exit 1\s*$/gm) ?? []).toHaveLength(2);
-    // The exact comparisons, so an inverted test cannot pass.
-    expect(guard).toMatch(/^ {10}if \[ "\$GITHUB_REF_NAME" != "\$expected" \]; then$/m);
-    expect(guard).toMatch(
-      /^ {10}if ! git merge-base --is-ancestor "\$GITHUB_SHA" refs\/remotes\/origin\/master; then$/m,
-    );
+    // The whole guard step, line for line: an inverted test, an early
+    // `exit 0`, a reassigned variable or a working-directory all fail.
+    const lines = guard
+      .split("\n")
+      .map((l) => l.trimEnd())
+      .filter((l) => l.trim() !== "");
+    expect(lines).toEqual([
+      "Refuse a tag that is not this version or not on master",
+      "        run: |",
+      `          expected="v$(node -p "require('./package.json').version")"`,
+      '          if [ "$GITHUB_REF_NAME" != "$expected" ]; then',
+      '            echo "::error::tag $GITHUB_REF_NAME does not match package.json version ($expected)"',
+      "            exit 1",
+      "          fi",
+      "          git fetch origin +refs/heads/master:refs/remotes/origin/master",
+      '          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/master; then',
+      '            echo "::error::tag commit $GITHUB_SHA is not an ancestor of origin/master"',
+      "            exit 1",
+      "          fi",
+    ]);
   });
 
   it("lets no step in job build bypass or reshape a check", () => {
     // continue-on-error or if: would make the guard advisory; shell:, env:,
     // defaults:, container: or services: change what the steps run.
     expect(build).not.toMatch(
-      /^\s*(?:-\s+)?(continue-on-error|if|shell|env|defaults|container|services):/m,
+      /^\s*(?:-\s+)?['"]?(continue-on-error|if|shell|env|defaults|container|services|working-directory)['"]?\s*:/m,
     );
   });
 
