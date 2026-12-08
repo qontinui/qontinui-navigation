@@ -1,28 +1,117 @@
 name: Publish to npm
 
+# Tag-triggered publish via npm Trusted Publishing (OIDC). No stored npm
+# token: GitHub mints a short-lived OIDC JWT that npm verifies against the
+# trust policy configured for @qontinui/navigation at npmjs.com, which names
+# this workflow file and the `npm` GitHub environment. That environment
+# admits only `v*` tags, so only a release tag can mint the credential.
+#
+# To release: bump `version` in package.json, land it on master, then
+#   git tag v<version> && git push origin v<version>
+#
+# Two jobs, so the credential never shares a job with project code:
+#   build   - verifies the tag, installs, gates (typecheck, lint, test,
+#             build) and packs the tarball. No id-token.
+#   publish - holds id-token: write inside the `npm` environment, but checks
+#             out no source and runs no project script; it publishes the
+#             tarball `build` produced, with --ignore-scripts.
+#
+# src/publish-workflow.test.ts pins these properties.
+
 on:
   push:
     tags:
       - 'v*'
 
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
+permissions: {}
 
-      - uses: actions/setup-node@v5
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse a tag that is not this version or not on master
+        # A publish is irreversible. The tag must name the version this commit
+        # declares, and the commit must already be on master, so a tag pushed
+        # at an unreviewed commit cannot publish.
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json version ($expected)"
+            exit 1
+          fi
+          git fetch origin +refs/heads/master:refs/remotes/origin/master
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/master; then
+            echo "::error::tag commit $GITHUB_SHA is not an ancestor of origin/master"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '20'
-          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
 
       - name: Install dependencies
         run: npm ci
 
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
       - name: Build
         run: npm run build
 
+      - name: Pack
+        # prepublishOnly does not run for `npm pack`; dist/ was built above.
+        run: npm pack
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: '*.tgz'
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Upgrade npm for trusted publishing
+        # Node 20 bundles npm 10.x; trusted publishing needs npm >= 11.5.1,
+        # and without it the publish sends an empty auth header and gets a
+        # 404. Pinned EXACTLY (not ^11 or @latest): npm 12 drops Node 20 via
+        # its engines field, and a moving range is an unreviewed dependency
+        # on the release path. 11.21.3 declares node ^20.17.0 || >=22.9.0.
+        run: npm install --global npm@11.21.3
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: .
+
       - name: Publish
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPMJS }}
+        # --provenance links the tarball to this commit and run, signed by
+        # the OIDC token. --ignore-scripts: no lifecycle script runs in the
+        # job that holds the credential.
+        run: npm publish ./*.tgz --access public --provenance --ignore-scripts
