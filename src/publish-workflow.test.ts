@@ -99,6 +99,9 @@ describe("publish.yml contract", () => {
     expect(occurrences).toHaveLength(1);
     expect(publish).toMatch(/id-token:\s*write/);
     expect(build).not.toMatch(/id-token/);
+    // A blanket grant would hand build an id-token without naming it.
+    expect(src).not.toMatch(/write-all|read-all/);
+    expect(build).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}\S/m);
   });
 
   it("scopes job publish to the npm environment, after build", () => {
@@ -106,17 +109,33 @@ describe("publish.yml contract", () => {
     expect(publish).toMatch(/^ {4}needs:\s*\[?\s*build\s*\]?\s*$/m);
   });
 
-  it("does not build or install source in job publish", () => {
-    for (const forbidden of ["npm ci", "run build", "npm test", "actions/checkout"]) {
-      expect(publish).not.toContain(forbidden);
+  it("runs only allowlisted steps in job publish", () => {
+    // An allowlist, not a blocklist: any added command (npm install, npx,
+    // git clone, ...) would run beside the OIDC credential.
+    const uses = [...publish.matchAll(/uses:\s*([\w.-]+\/[\w.-]+)@/g)].map((m) => m[1]);
+    expect(uses.sort()).toEqual(["actions/download-artifact", "actions/setup-node"]);
+    const runs = [...publish.matchAll(/^\s*(?:-\s+)?run:\s*(.*)$/gm)].map((m) => m[1].trim());
+    expect(runs).toEqual([
+      "|",
+      "npm publish ./*.tgz --access public --provenance --ignore-scripts",
+    ]);
+    // The one block-scalar run is the npm version check: npm and node only.
+    const block = publish.slice(publish.indexOf("run: |"), publish.indexOf("- uses: actions/download-artifact"));
+    for (const line of block.split("\n").slice(1).map((l) => l.trim()).filter(Boolean)) {
+      expect(line).toMatch(/^(v=\$\(npm --version\)|if ! node -e .*|echo "::error::.*"|exit 1|fi)$/);
     }
-    expect(publish).toMatch(/npm publish \.\/\*\.tgz .*--provenance/);
-    expect(publish).toContain("--ignore-scripts");
+  });
+
+  it("interpolates no expression into the workflow", () => {
+    // ${{ }} inside run: is an injection vector; this file needs none.
+    expect(src).not.toMatch(/\$\{\{/);
   });
 
   it("carries the tag/version guard in job build", () => {
     expect(build).toContain("require('./package.json').version");
     expect(build).toContain("GITHUB_REF_NAME");
+    const guard = build.slice(build.indexOf("Refuse a tag"), build.indexOf("- uses: actions/setup-node"));
+    expect(guard.match(/^\s+exit 1\s*$/gm) ?? []).toHaveLength(2);
   });
 
   it("carries the master-ancestry guard in job build", () => {
