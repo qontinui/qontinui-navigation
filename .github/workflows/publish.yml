@@ -2,9 +2,10 @@ name: Publish to npm
 
 # Tag-triggered publish via npm Trusted Publishing (OIDC). No stored npm
 # token: GitHub mints a short-lived OIDC JWT that npm verifies against the
-# trust policy configured for @qontinui/navigation at npmjs.com, which names
-# this workflow file and the `npm` GitHub environment. That environment
-# admits only `v*` tags, so only a release tag can mint the credential.
+# trusted-publisher policy for @qontinui/navigation at npmjs.com. That policy
+# must name this workflow file (publish.yml) and the `npm` GitHub environment.
+# The environment admits only `v*` tags, so only a release tag can mint the
+# credential.
 #
 # To release: bump `version` in package.json, land it on master, then
 #   git tag v<version> && git push origin v<version>

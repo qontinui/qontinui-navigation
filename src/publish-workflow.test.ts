@@ -3,9 +3,10 @@
 // The release path publishes through npm OIDC trusted publishing, scoped to
 // the `npm` GitHub environment. This test pins the properties that make that
 // safe, so a later edit cannot quietly reintroduce a stored token or widen
-// who can mint the OIDC credential. It reads the workflow as TEXT: no YAML
-// library is a direct dependency of this package, and the assertions are all
-// about lines that must or must not appear in a given block.
+// who can mint the OIDC credential. It reads the workflow as TEXT (no YAML
+// library is a direct dependency of this package). Job publish, which holds
+// the credential, is compared line for line against a literal, so ANY added
+// key (shell:, env:, a with: input, continue-on-error, ...) fails the test.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -86,6 +87,12 @@ describe("publish.yml contract", () => {
     }
   });
 
+  it("has only the expected top-level keys", () => {
+    // A top-level defaults: or env: would reach the credentialed job too.
+    const keys = [...src.matchAll(/^([^\s#][^:]*):/gm)].map((m) => m[1]);
+    expect(keys).toEqual(["name", "on", "permissions", "jobs"]);
+  });
+
   it("grants no permissions at workflow level", () => {
     expect(src).toMatch(/^permissions:\s*\{\s*\}\s*$/m);
   });
@@ -109,21 +116,41 @@ describe("publish.yml contract", () => {
     expect(publish).toMatch(/^ {4}needs:\s*\[?\s*build\s*\]?\s*$/m);
   });
 
-  it("runs only allowlisted steps in job publish", () => {
-    // An allowlist, not a blocklist: any added command (npm install, npx,
-    // git clone, ...) would run beside the OIDC credential.
-    const uses = [...publish.matchAll(/uses:\s*([\w.-]+\/[\w.-]+)@/g)].map((m) => m[1]);
-    expect(uses.sort()).toEqual(["actions/download-artifact", "actions/setup-node"]);
-    const runs = [...publish.matchAll(/^\s*(?:-\s+)?run:\s*(.*)$/gm)].map((m) => m[1].trim());
-    expect(runs).toEqual([
-      "|",
-      "npm publish ./*.tgz --access public --provenance --ignore-scripts",
+  it("runs exactly the pinned job publish, with no added key", () => {
+    // An exact match, not a scan: any added command, shell:, env:, with:
+    // input or continue-on-error would run or change things beside the OIDC
+    // credential. Comments and blank lines are ignored; everything else is
+    // pinned. Changing job publish means changing this literal, on purpose.
+    const actual = publish
+      .split("\n")
+      .map((l) => l.trimEnd())
+      .filter((l) => l.trim() !== "");
+    expect(actual).toEqual([
+      "    needs: build",
+      "    runs-on: ubuntu-latest",
+      "    environment: npm",
+      "    permissions:",
+      "      contents: read",
+      "      id-token: write",
+      "    steps:",
+      "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+      "        with:",
+      "          node-version: '24'",
+      "          package-manager-cache: false",
+      "      - name: Refuse an npm too old for trusted publishing",
+      "        run: |",
+      "          v=$(npm --version)",
+      "          if ! node -e 'const [a,b,c]=process.argv[1].split(\".\").map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' \"$v\"; then",
+      '            echo "::error::npm $v is older than 11.5.1, which trusted publishing needs"',
+      "            exit 1",
+      "          fi",
+      "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+      "        with:",
+      "          name: npm-package",
+      "          path: .",
+      "      - name: Publish",
+      "        run: npm publish ./*.tgz --access public --provenance --ignore-scripts",
     ]);
-    // The one block-scalar run is the npm version check: npm and node only.
-    const block = publish.slice(publish.indexOf("run: |"), publish.indexOf("- uses: actions/download-artifact"));
-    for (const line of block.split("\n").slice(1).map((l) => l.trim()).filter(Boolean)) {
-      expect(line).toMatch(/^(v=\$\(npm --version\)|if ! node -e .*|echo "::error::.*"|exit 1|fi)$/);
-    }
   });
 
   it("interpolates no expression into the workflow", () => {
@@ -136,6 +163,24 @@ describe("publish.yml contract", () => {
     expect(build).toContain("GITHUB_REF_NAME");
     const guard = build.slice(build.indexOf("Refuse a tag"), build.indexOf("- uses: actions/setup-node"));
     expect(guard.match(/^\s+exit 1\s*$/gm) ?? []).toHaveLength(2);
+    // The exact comparisons, so an inverted test cannot pass.
+    expect(guard).toMatch(/^ {10}if \[ "\$GITHUB_REF_NAME" != "\$expected" \]; then$/m);
+    expect(guard).toMatch(
+      /^ {10}if ! git merge-base --is-ancestor "\$GITHUB_SHA" refs\/remotes\/origin\/master; then$/m,
+    );
+  });
+
+  it("lets no step in job build bypass or reshape a check", () => {
+    // continue-on-error or if: would make the guard advisory; shell:, env:,
+    // defaults:, container: or services: change what the steps run.
+    expect(build).not.toMatch(
+      /^\s*(?:-\s+)?(continue-on-error|if|shell|env|defaults|container|services):/m,
+    );
+  });
+
+  it("keeps the checkout credential-free and the artifact mandatory", () => {
+    expect(build).toMatch(/^ {10}persist-credentials: false$/m);
+    expect(build).toMatch(/^ {10}if-no-files-found: error$/m);
   });
 
   it("carries the master-ancestry guard in job build", () => {
