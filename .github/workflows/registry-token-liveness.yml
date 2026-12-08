@@ -1,0 +1,39 @@
+# Throwaway liveness probe — plan 2026-12-08-org-secrets-npm-and-pypi-tokens-are-readable-by-every-public-repo-push Phase 1.
+# Prints verdict lines only; no token reaches argv, a log line or an artifact. The branch is deleted after its run.
+name: Registry token liveness probe
+on:
+  push:
+    branches: [probe/registry-token-liveness]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: npm tokens (whoami; verdict only)
+        env: { NPM_TOKEN: '${{ secrets.NPM_TOKEN }}', NPMJS: '${{ secrets.NPMJS }}' }
+        run: |
+          date -u +"probe-start %FT%TZ"
+          v() { local l=$1 t=${!1} c
+            [ -n "$t" ] || { echo "$l ABSENT"; return; }
+            c=$(printf 'Authorization: Bearer %s\n' "$t" | curl -sS -o /tmp/w -w '%{http_code}' -H @- https://registry.npmjs.org/-/whoami) || c=000
+            case $c in 200) echo "$l LIVE npm-user=$(jq -r .username /tmp/w)";; 401) echo "$l DEAD http=401";; *) echo "$l UNKNOWN http=$c";; esac; }
+          v NPM_TOKEN; v NPMJS
+          if [ -n "$NPM_TOKEN" ] && [ -n "$NPMJS" ]; then
+            [ "$(printf %s "$NPM_TOKEN" | sha256sum)" = "$(printf %s "$NPMJS" | sha256sum)" ] && echo "NPM_TOKEN/NPMJS SAME" || echo "NPM_TOKEN/NPMJS DIFFERENT"
+          fi
+      - name: PyPI token (upload auth; verdict only)
+        env: { PYPI_TOKEN: '${{ secrets.PYPI_TOKEN }}' }
+        run: |
+          date -u +"pypi-probe-start %FT%TZ"
+          [ -n "$PYPI_TOKEN" ] || { echo "PYPI_TOKEN ABSENT"; exit 0; }
+          c=$(printf 'Authorization: Basic %s\n' "$(printf '__token__:%s' "$PYPI_TOKEN" | base64 -w0)" \
+            | curl -sS -o /tmp/p -w '%{http_code}' -H @- -F ':action=file_upload' -F 'protocol_version=1' https://upload.pypi.org/legacy/) || c=000
+          case $c in
+            403) grep -q 'Invalid or non-existent authentication' /tmp/p && echo "PYPI_TOKEN DEAD http=403" || echo "PYPI_TOKEN UNKNOWN http=403";;
+            400) echo "PYPI_TOKEN LIVE http=400 (authenticated; the empty upload was refused)";;
+            *) echo "PYPI_TOKEN UNKNOWN http=$c";;
+          esac
+      - name: Canary dry run on today's state (names only)
+        env: { VISIBLE: '${{ toJSON(secrets) }}' }
+        run: printf '%s' "$VISIBLE" | jq -r 'keys[] | select(. != "github_token")' | sort | sed 's/^/visible: /'
