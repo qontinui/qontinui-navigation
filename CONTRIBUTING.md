@@ -29,19 +29,19 @@ Trivial changes (typo fixes, single-line documentation tweaks) still benefit fro
 
 ## Code style
 
-This repository follows the conventions documented in `CLAUDE.md` (project root). Highlights:
+This repository follows these conventions:
 
 - Edit existing files in preference to creating new ones; keep changes scoped to the task.
 - No comments unless the *why* is non-obvious. Don't narrate what well-named code already says.
 - No backwards-compatibility shims unless explicitly requested.
-- For Python: Black + ruff. For TypeScript/JavaScript: project's Prettier + ESLint config. For Rust: `cargo fmt` + `cargo clippy`.
-- Run the test suite before opening a PR. CI will reject unformatted or lint-failing code.
+- Type-check with `npm run typecheck` (`tsc --noEmit`, `strict` in `tsconfig.json`), lint with `npm run lint` (ESLint over `src/`, configured in `eslint.config.js`), test with `npm test` (Vitest, using its default test-file discovery; the tests live in `src/` as `*.test.ts`), and build with `npm run build` (tsup). No formatter is configured (there is no Prettier config or dependency). The README's Development section lists the same commands.
+- Every pull request runs two workflows: `.github/workflows/ci.yml` (`CI`) runs typecheck, lint, test and build, and `.github/workflows/qontinui-ci.yml` (`qontinui CI`) runs `tsc --noEmit`, lint, build and test. `npm run lint` passes no `--max-warnings`, so ESLint warnings do not fail it; errors do. `pre-commit run --all-files` runs generic YAML/JSON/large-file/merge-conflict checks and a `dist/index.d.ts` freshness check, but none of the four checks above.
 
 ## Submitting a change
 
 1. Fork the repository and create a feature branch.
 2. Make your change. Add tests where appropriate.
-3. Run the local checks (lint, format, tests) — the per-repo `README` documents the exact commands.
+3. Run the local checks (type-check, lint, tests, build) — the Code style section above names the commands.
 4. Open a pull request against `master`. Describe the *why* in the PR body, not the *what* — the diff already shows the *what*.
 5. Ensure every commit carries a `Signed-off-by` trailer (`git commit -s`).
 6. A maintainer will review. Expect feedback; we keep the bar high because every change becomes part of the shipped product.
