@@ -87,25 +87,13 @@ describe("isItemAvailable", () => {
   });
 });
 
-describe("the default runner menu is Projects-then-Terminal", () => {
+describe("the default runner menu is Terminal and Settings", () => {
   beforeEach(() => setProductMode("ai"));
 
-  it("leads with Projects", () => {
-    // Ordering is load-bearing, not cosmetic: `projects` is also the runner's
-    // landing tab for a fresh install, and a landing tab that is not the first
-    // sidebar entry reads as the app having opened somewhere arbitrary.
-    const visible = idsIn(getRunnerNavigation());
-    expect(visible[0]).toBe("projects");
-    expect(visible.indexOf("projects")).toBeLessThan(visible.indexOf("terminal"));
-  });
-
-  it("keeps Projects off the web menu", () => {
-    // The dashboard joins saved projects against runner-local process/session
-    // state; qontinui-web has no route for it, so offering it there would be a
-    // dead click (the `visual-dashboard` failure mode, in reverse).
-    expect(idsIn(getWebNavigation())).not.toContain("projects");
-    setShowHiddenItems(true);
-    expect(idsIn(getWebNavigation())).not.toContain("projects");
+  it("is exactly Terminal and Settings", () => {
+    // A runner on 0.6.0 renders these two as the switch in its status bar; anything
+    // else that appears here by default adds a "More" button to every page.
+    expect(idsIn(getRunnerNavigation())).toEqual(["terminal", "settings"]);
   });
 
   it("drops the loop-workflow runtime surfaces and the run-review group", () => {
@@ -130,11 +118,6 @@ describe("the default runner menu is Projects-then-Terminal", () => {
     ]) {
       expect(visible).not.toContain(reviewSurface);
     }
-
-    // What a Terminal session actually needs.
-    expect(visible).toEqual(
-      expect.arrayContaining(["projects", "terminal", "productivity", "settings", "help"]),
-    );
   });
 
   it("keeps the chat-session run tabs and drops the GUI/verification ones", () => {

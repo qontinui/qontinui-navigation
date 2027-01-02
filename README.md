@@ -198,7 +198,7 @@ WORKSPACE mixes demoted and undemoted items by design.
 
 | Group | Contents |
 |---|---|
-| **WORKSPACE** | Projects, Dashboard, Home, Execute, Terminal, Active, Productivity |
+| **WORKSPACE** | Dashboard, Home, Execute, Terminal, Active |
 | **REVIEW** | Runs (+ run-detail children), Findings, Memory, Knowledge, Helper Tasks |
 | **SPEND** | LLM Analytics, Cost Control |
 | **AUTOMATE** | Scheduled Tasks, Triggers, Watchers |
@@ -206,14 +206,14 @@ WORKSPACE mixes demoted and undemoted items by design.
 | **INSIGHTS** | Error Monitor, Processes, Activity Timeline, Automation Health, Reflection, Architecture, API Surface, Dev Intelligence, Explainer, Decision Trail, Session Recap |
 | **CONFIGURE** | Findings, Lifecycle Hooks, UI Bridge, Event History |
 | **DEV** | Generator Eval, Meta-Optimizer, Online Learning, Skills, Image Quality, Accessibility |
-| **SYSTEM** | Sessions, Settings (+ children), Help |
+| **SYSTEM** | Sessions, Settings (+ children) |
 
 On the runner, with `setProductMode("ai")`, `setShowHiddenItems(false)` and
 `setDevelopmentMode(false)`, the menu is therefore small on purpose: WORKSPACE's
-Projects / Terminal / Productivity, plus SYSTEM's Settings / Help. All three
+Terminal and SYSTEM's Settings, and nothing else. All three
 setters matter — `setDevelopmentMode(true)` additionally restores the DEV group.
 Web under the same settings is a different menu again (WORKSPACE's Home, plus
-SYSTEM's Sessions / Settings / Help), because most of the rest is
+SYSTEM's Sessions / Settings), because most of the rest is
 `platforms: ["runner"]`. `src/groups.ts` carries the reasoning for each
 demotion; treat that file as the authority and this table as an index.
 
@@ -278,7 +278,7 @@ This package is published to npm as **`@qontinui/navigation` (scoped)** via a ta
 
 **A merge to `master` ships nothing.** Consumers install from the registry, so a
 change that lands without a release reaches no app. That is not hypothetical:
-`733f117` corrected the Productivity item's description and sat unpublished
+`733f117` corrected an item's description and sat unpublished
 behind `v0.4.0`, so every installed runner kept rendering the old string.
 
 To cut a release:
@@ -296,7 +296,7 @@ To cut a release:
 3. Tag the commit with a `v`-prefixed tag matching the version, e.g. `git tag v0.5.0`.
 4. Push the tag: `git push origin v0.5.0`.
 
-The `.github/workflows/publish.yml` workflow runs on `push: tags: ['v*']` and publishes to npm using the repository's `NPMJS` secret. **Verify by reading the registry back** — `npm view @qontinui/navigation version` — not by the workflow's own green run; the run is the dispatch, the published version is the effect.
+The `.github/workflows/publish.yml` workflow runs on `push: tags: ['v*']` and publishes to npm through npm Trusted Publishing (OIDC); no npm token is stored. The trusted-publisher policy on npmjs.com must name `publish.yml` and the `npm` environment, and only the npm account can set it. **Verify by reading the registry back** — `npm view @qontinui/navigation version` — not by the workflow's own green run; the run is the dispatch, the published version is the effect.
 
 Then bump the consumers that need it. Current ranges: qontinui-runner
 `^0.4.0` (no lockfile, so it resolves the newest matching version at install

@@ -120,6 +120,12 @@ describe("item ids", () => {
     // production sidebar, so the refused click was only ever seen in dev.
     expect(findItemById("autoresearch")).toBeUndefined();
   });
+
+  it.each(["projects", "productivity", "help"])("no longer registers `%s`", (id) => {
+    // Removed in 0.6.0, not demoted. Reading the registry rather than one menu
+    // catches it coming back under any flag, or as a child.
+    expect(findItemById(id)).toBeUndefined();
+  });
 });
 
 describe("group ids", () => {

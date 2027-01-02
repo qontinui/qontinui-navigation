@@ -31,8 +31,9 @@
  *     These are flagged `hidden: true` so they are kept out of the default
  *     sidebar entirely until the user opts into "Show advanced automation
  *     features" (setShowHiddenItems) — the same one-toggle disclosure that
- *     reveals the workflow-authoring builders. Nothing is removed; every route
- *     and tab id is preserved so deep-links and tab-activation keep resolving.
+ *     reveals the workflow-authoring builders. Nothing was removed in that
+ *     pass; every route and tab id was preserved so deep-links and
+ *     tab-activation keep resolving. (2027-01 did remove three; see below.)
  *     (Groups that end up with no visible items are dropped by
  *     filterGroupsForPlatform, so no bare group header renders.)
  *
@@ -57,19 +58,16 @@
  * past runs is not the Terminal-first daily surface.) The run detail tabs
  * beneath Runs were already demoted above; now their parents are too.
  *
- * The default (toggle OFF, AI Dev mode) is therefore the lean, project-first
- * set: WORKSPACE (Projects / Terminal / Productivity) and SYSTEM (Settings /
- * Help). The REVIEW group empties out of the default menu entirely (dropped by
- * filterGroupsForPlatform) and reappears, with WORKSPACE's loop surfaces and
- * the legacy builder groups, only under "Show advanced automation features".
+ * The default (toggle OFF, AI Dev mode) is therefore the lean set: WORKSPACE
+ * (Terminal) and SYSTEM (Settings). The REVIEW group empties out of the default
+ * menu entirely (dropped by filterGroupsForPlatform) and reappears, with
+ * WORKSPACE's loop surfaces and the legacy builder groups, only under "Show
+ * advanced automation features".
  *
- * 2026-07 follow-up — Projects leads WORKSPACE on the runner. The Terminal is
- * still where the work happens, but it asks the user to already know which
- * directory they are working in. Projects answers the prior question — what am
- * I building, and what state is each one in — so it is placed above Terminal
- * and is the runner's landing tab for installs with nothing persisted. Nothing
- * is demoted by this: Terminal keeps its position and every existing install
- * keeps the tab it last had open.
+ * 2027-01 follow-up — Projects, Productivity and Help left the package (0.6.0).
+ * A runner that adopts it opens on the Terminal, where a saved project opens
+ * from the list beside "+", and shows Terminal and Settings as a two-button
+ * switch in its status bar, so its default menu is exactly those two.
  *
  * Both platforms share this structure; per-item `platforms`/`productMode`
  * filters yield the right view for each (web has no Terminal; runner has no
@@ -88,22 +86,6 @@ import type { NavigationGroup, NavigationItem } from "./types";
 // ============================================================================
 
 export const WORKSPACE_ITEMS: NavigationItem[] = [
-  {
-    id: "projects",
-    label: "Projects",
-    icon: "FolderOpen",
-    description: "What you're building, and what state each project is in",
-    route: "/projects",
-    color: "#8B5CF6",
-    productMode: "ai",
-    // First in WORKSPACE, and the runner's landing tab for a fresh install
-    // (`tab-types.ts` DEFAULT_TAB_ID). "What am I building and how is it doing"
-    // is the question a user has before they have a path to open a Terminal in,
-    // so this sits above Terminal rather than beside it. Runner-only: the
-    // dashboard joins saved projects against runner-local process/session
-    // state, which qontinui-web has no equivalent of.
-    platforms: ["runner"],
-  },
   {
     id: "visual-dashboard",
     label: "Dashboard",
@@ -172,15 +154,6 @@ export const WORKSPACE_ITEMS: NavigationItem[] = [
     // session watches itself in the Terminal, so this is advanced on both
     // platforms (web already demoted it locally).
     hidden: true,
-  },
-  {
-    id: "productivity",
-    label: "Productivity",
-    icon: "ClipboardList",
-    description: "Knowledge browser, file activity, and overlapping intents",
-    route: "/productivity",
-    color: "#F59E0B",
-    platforms: ["runner"],
   },
 ];
 
@@ -885,7 +858,7 @@ export const DEV_GROUP: NavigationGroup = {
 };
 
 // ============================================================================
-// SYSTEM Group — settings, account, help (always at the bottom)
+// SYSTEM Group — settings and account (always at the bottom)
 // ============================================================================
 
 export const SETTINGS_ITEMS: NavigationItem[] = [
@@ -1057,14 +1030,6 @@ export const SYSTEM_ITEMS: NavigationItem[] = [
     description: "Application settings",
     route: "/settings",
     color: "#FFD700",
-  },
-  {
-    id: "help",
-    label: "Help",
-    icon: "HelpCircle",
-    description: "Documentation and support",
-    route: "/help",
-    color: "#9CA3AF",
   },
 ];
 
